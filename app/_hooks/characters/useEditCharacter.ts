@@ -4,14 +4,17 @@ import { RequestSuccess } from "@/app/_utils/return";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../useToast";
 
-export function useEditCharacter(setOpen: (open: boolean) => void) {
+export function useEditCharacter(
+  setOpen: (open: boolean) => void,
+  onEdited?: (character: ExistingCharacter) => void
+) {
   const queryClient = useQueryClient();
 
   const { mutate: editCharacter, isPending: isEditing } = useMutation({
     mutationFn: ({ characterData }: { characterData: ExistingCharacter }) =>
       apiEditCharacter(characterData),
 
-    onSuccess: (result) => {
+    onSuccess: (result, { characterData }) => {
       if (RequestSuccess(result)) {
         toast({
           description: result.success,
@@ -23,6 +26,7 @@ export function useEditCharacter(setOpen: (open: boolean) => void) {
         });
 
         setOpen(false);
+        onEdited?.(characterData);
       }
     },
 

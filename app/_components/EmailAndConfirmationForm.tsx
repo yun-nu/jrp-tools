@@ -45,10 +45,14 @@ export function EmailAndConfirmationForm({
           <InputWithLabel
             fieldTitle={isUpdate ? "New Email" : "Email"}
             nameInSchema="email"
+            type="email"
+            autoComplete="email"
           />
           <InputWithLabel
             fieldTitle={isUpdate ? "Confirm new Email" : "Confirm Email"}
             nameInSchema="emailConfirmation"
+            type="email"
+            autoComplete="email"
           />
 
           <Button

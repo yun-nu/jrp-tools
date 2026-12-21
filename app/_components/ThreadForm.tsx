@@ -2,10 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toDate } from "date-fns";
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useAddThread } from "../_hooks/threads/useAddThread";
 import { useEditThread } from "../_hooks/threads/useEditThread";
+import { useThreads } from "../_hooks/threads/useThreads";
 import { ExistingCharacter } from "../_schemas/Character";
 import {
   ExistingThread,
@@ -14,14 +16,28 @@ import {
   newThreadSchema,
   Thread,
 } from "../_schemas/Thread";
+import { cn } from "../_utils/cn-utils";
 import { FORM_BLURB_MAX_LENGTH } from "../_utils/consts";
-import DatePickerWithLabel from "./DatePickerWithLabel";
-import { InputWithLabel } from "./InputWithLabel";
-import TextareaWithLabel from "./TextareaWithLabel";
-import ThreadStatus from "./ThreadStatus";
+import { RequestSuccess } from "../_utils/return";
+import {
+  DateField,
+  FormFooter,
+  SegmentedField,
+  TextareaField,
+  TextField,
+} from "./FormFields";
 import { Button } from "./ui/Button";
-import { DialogClose, DialogFooter } from "./ui/Dialog";
 import { Form } from "./ui/Form";
+
+const STATUS_OPTIONS = [
+  { value: "ongoing", label: "Ongoing" },
+  { value: "finished", label: "Finished" },
+  { value: "dropped", label: "Dropped" },
+  { value: "ooc", label: "OOC" },
+];
+
+const DEFAULT_TYPES = ["Log", "Network", "Inbox", "Prompt"];
+const TYPE_SUGGESTION_COUNT = 4;
 
 type ThreadFormProps = {
   thread?: Thread;
@@ -44,11 +60,17 @@ export function ThreadForm({ thread, characterId, setOpen }: ThreadFormProps) {
           date: new Date(),
           characterId: characterId,
           blurb: "",
+          status: "ongoing",
         },
   });
   const status = form.watch("status");
+  const type = form.watch("type");
 
-  const onSubmit = () => {
+  const typeSuggestions = useTypeSuggestions(
+    characterId ?? thread?.characterId
+  );
+
+  const onSubmit = (keepOpen = false) => {
     const values = form.getValues();
 
     // Reset commentCount/totalCommentCount and usedForAc if status is changed to "ooc"
@@ -58,79 +80,162 @@ export function ThreadForm({ thread, characterId, setOpen }: ThreadFormProps) {
       values.usedForAc = false;
     }
 
-    if (isEditAction && isExistingThread(thread))
+    if (isEditAction && isExistingThread(thread)) {
       editThread({ thread: values as ExistingThread });
-    if (!isEditAction) addThread({ threadData: values });
+      return;
+    }
+
+    addThread(
+      { threadData: values, keepOpen },
+      {
+        onSuccess: (result) => {
+          if (!keepOpen || !RequestSuccess(result)) return;
+
+          // Start the next thread: keep the date and status, clear the rest
+          form.reset({
+            date: values.date,
+            status: values.status,
+            characterId: values.characterId,
+            url: "",
+            type: "",
+            threadPartner: "",
+            blurb: "",
+            commentCount: undefined,
+            totalCommentCount: undefined,
+          });
+          form.setFocus("url");
+        },
+      }
+    );
   };
 
   return (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
-        className="flex flex-col h-full gap-8"
+        onSubmit={form.handleSubmit(() => onSubmit())}
+        className="flex flex-col gap-4"
       >
-        <DatePickerWithLabel
-          fieldTitle="Date"
-          nameInSchema="date"
-          description="Click the input field to change the date."
+        <TextField
+          name="url"
+          label="Thread link"
+          placeholder="https://…"
+          type="url"
+          inputMode="url"
         />
 
-        <InputWithLabel
-          fieldTitle="Type"
-          nameInSchema="type"
-          placeholder="Log, network, inbox, etc."
-        />
+        <div className="grid gap-4 sm:grid-cols-[170px_1fr]">
+          <DateField name="date" label="Date" />
+          <SegmentedField name="status" label="Status" options={STATUS_OPTIONS} />
+        </div>
 
-        <TextareaWithLabel
-          fieldTitle="Blurb"
-          nameInSchema="blurb"
-          placeholder={`Maximum of ${FORM_BLURB_MAX_LENGTH} characters`}
+        <div className="flex flex-col gap-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField name="type" label="Type" placeholder="Log, network…" />
+            <TextField
+              name="threadPartner"
+              label="With"
+              placeholder="Thread partners"
+            />
+          </div>
+          {/* Quick picks for Type: your most used types, then common ones */}
+          <div className="flex flex-wrap gap-1.5" aria-label="Common types">
+            {typeSuggestions.map((suggestion) => {
+              const isSelected =
+                type?.trim().toLowerCase() === suggestion.toLowerCase();
+              return (
+                <button
+                  key={suggestion}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    form.setValue("type", suggestion, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  className={cn(
+                    "px-2.5 py-0.5 rounded-full border text-xs transition-colors",
+                    isSelected
+                      ? "border-foreground bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground hover:border-muted-foreground"
+                  )}
+                >
+                  {suggestion}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <TextareaField
+          name="blurb"
+          label="Blurb"
+          placeholder="What's the thread about?"
           maxLength={FORM_BLURB_MAX_LENGTH}
         />
 
-        <InputWithLabel
-          fieldTitle="Thread Link"
-          nameInSchema="url"
-          placeholder="Must start with http:// or https://"
-        />
+        {/* OOC threads don't track comments */}
+        {status !== "ooc" && (
+          <div className="grid grid-cols-2 gap-4">
+            <TextField
+              name="commentCount"
+              label="Comments this month"
+              placeholder="0"
+              type="number"
+              inputMode="numeric"
+            />
+            <TextField
+              name="totalCommentCount"
+              label="Comments in total"
+              placeholder="0"
+              type="number"
+              inputMode="numeric"
+            />
+          </div>
+        )}
 
-        <InputWithLabel
-          fieldTitle="Current month comment count"
-          nameInSchema="commentCount"
-          placeholder="0"
-          disabled={status === "ooc"}
-          type="number"
-        />
-
-        <InputWithLabel
-          fieldTitle="Total comment count"
-          nameInSchema="totalCommentCount"
-          placeholder="0"
-          disabled={status === "ooc"}
-          type="number"
-        />
-
-        <InputWithLabel
-          fieldTitle="Character(s)"
-          nameInSchema="threadPartner"
-          placeholder="Thread partner(s)"
-        />
-
-        <ThreadStatus fieldTitle="Thread status" nameInSchema="status" />
-
-        <DialogFooter className="flex-col-reverse gap-4 pt-4">
-          <DialogClose className="mr-auto border rounded px-4 py-2 text-sm sm:w-fit w-full bg-secondary hover:bg-accent/80 transition-colors">
-            Cancel
-          </DialogClose>
-          <Button
-            type="submit"
-            disabled={isAdding || isEditing}
-            className="sm:w-fit w-full"
-          >
+        <FormFooter>
+          {!isEditAction && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isAdding}
+              onClick={form.handleSubmit(() => onSubmit(true))}
+            >
+              Add &amp; start another
+            </Button>
+          )}
+          <Button type="submit" disabled={isAdding || isEditing}>
             {isEditAction ? "Save changes" : "Add thread"}
           </Button>
-        </DialogFooter>
+        </FormFooter>
       </form>
     </Form>
   );
+}
+
+// The character's most used thread types, topped up with common ones
+function useTypeSuggestions(characterId?: ExistingCharacter["id"]) {
+  // Already cached by the tracker page, so this doesn't refetch
+  const { threads } = useThreads(characterId ?? 0);
+
+  return useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+
+    if (Array.isArray(threads))
+      threads.forEach(({ type }) => {
+        const label = type?.trim();
+        if (!label) return;
+        const key = label.toLowerCase();
+        const entry = counts.get(key);
+        counts.set(key, { label: entry?.label ?? label, count: (entry?.count ?? 0) + 1 });
+      });
+
+    const used = [...counts.values()]
+      .sort((a, b) => b.count - a.count)
+      .map(({ label }) => label);
+    const fallback = DEFAULT_TYPES.filter((type) => !counts.has(type.toLowerCase()));
+
+    return [...used, ...fallback].slice(0, TYPE_SUGGESTION_COUNT);
+  }, [threads]);
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Header from "./_components/Header";
 import { SidebarNavigation } from "./_components/SidebarNavigation";
+import { getLatestUpdateNumber } from "./_lib/updates";
 import { SidebarInset, SidebarProvider } from "./_components/ui/Sidebar";
 import { ThemeProvider } from "./_components/ui/ThemeProvider";
 import { Toaster } from "./_components/ui/Toaster";
@@ -54,11 +55,12 @@ export default async function RootLayout({
           >
             <AuthProvider>
               <SidebarProvider>
-                <SidebarNavigation />
+                <SidebarNavigation latestUpdate={getLatestUpdateNumber()} />
                 <SidebarInset>
                   <div className="w-full h-full flex flex-col">
                     <Header />
-                    <div className="flex h-full justify-center items-center py-10 px-4 sm:px-8">
+                    {/* Pages start top-left in a max-width column; ones that should be centred (login, loading) use self-center + my-auto */}
+                    <div className="flex flex-1 flex-col items-start py-8 px-4 sm:px-8">
                       {children}
                     </div>
                   </div>

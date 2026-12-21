@@ -1,3 +1,4 @@
+import { countsTowardAc } from "../_utils/activity-check";
 import { toDate } from "date-fns";
 import { ExistingCharacter } from "../_schemas/Character";
 import {
@@ -22,6 +23,51 @@ export async function getThreads(
   if (error) throw new Error("Could not fetch threads.");
 
   return threads;
+}
+
+export type ThreadCounts = Record<
+  ExistingCharacter["id"],
+  {
+    ongoing: number;
+    total: number;
+    // This month's comments on each thread that can still count toward AC
+    acCommentCounts: number[];
+  }
+>;
+
+export const EMPTY_THREAD_COUNTS: ThreadCounts[ExistingCharacter["id"]] = {
+  ongoing: 0,
+  total: 0,
+  acCommentCounts: [],
+};
+
+// Counts only: fetches a few columns instead of every thread's full data
+export async function getThreadCounts(
+  characterIds: ExistingCharacter["id"][]
+): Promise<ThreadCounts> {
+  const supabase = createClient();
+
+  const { data: threads, error } = await supabase
+    .from("threads")
+    .select("characterId, status, commentCount, usedForAc")
+    .in("characterId", characterIds);
+
+  if (error) throw new Error("Could not fetch thread counts.");
+
+  return threads.reduce<ThreadCounts>((counts, thread) => {
+    const { characterId, status, commentCount } = thread;
+    const current = counts[characterId] ?? EMPTY_THREAD_COUNTS;
+
+    counts[characterId] = {
+      ongoing: current.ongoing + (status === "ongoing" ? 1 : 0),
+      total: current.total + 1,
+      acCommentCounts: countsTowardAc(thread)
+        ? [...current.acCommentCounts, commentCount ?? 0]
+        : current.acCommentCounts,
+    };
+
+    return counts;
+  }, {});
 }
 
 export async function addThread(threadData: NewThread): Promise<RequestResult> {
@@ -204,6 +250,31 @@ export async function updateTotalCommentCount(
 
   return {
     success: "Total comment count updated successfully",
+  };
+}
+
+// Both counts at once, for when the total was typed rather than moved along
+export async function updateCommentCounts(
+  threadId: ExistingThread["id"],
+  commentCount: ExistingThread["commentCount"],
+  totalCommentCount: ExistingThread["totalCommentCount"]
+): Promise<RequestResult> {
+  if (commentCount < 0 || totalCommentCount < 0)
+    throw new Error("Comment count cannot be negative");
+  if (totalCommentCount < commentCount)
+    throw new Error("The total can't be less than this month's comments");
+
+  const supabase = createClient();
+
+  const { error } = await supabase
+    .from("threads")
+    .update({ commentCount, totalCommentCount })
+    .eq("id", threadId);
+
+  if (error) throw new Error("Could not update comment counts");
+
+  return {
+    success: "Comment counts updated successfully",
   };
 }
 

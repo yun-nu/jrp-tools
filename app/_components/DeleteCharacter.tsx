@@ -1,8 +1,11 @@
 "use client";
 
-import { FaUserMinus } from "react-icons/fa";
+import { Dispatch, SetStateAction } from "react";
 import { useDeleteCharacter } from "../_hooks/characters/useDeleteCharacter";
+import { useToggleCharacterActive } from "../_hooks/characters/useToggleCharacterActive";
 import { ExistingCharacter } from "../_schemas/Character";
+import { isCharacterActive } from "../_utils/character-list";
+import { cn } from "../_utils/cn-utils";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,36 +15,54 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "./ui/AlertDialog";
-import { Button } from "./ui/Button";
+import { buttonVariants } from "./ui/Button";
+
+type Props = {
+  character: ExistingCharacter;
+  isOpen: boolean;
+  setIsOpen: Dispatch<SetStateAction<boolean>>;
+};
 
 export default function DeleteCharacter({
   character,
-}: {
-  character: ExistingCharacter;
-}) {
+  isOpen,
+  setIsOpen,
+}: Props) {
   const { id: characterId, characterName } = character;
   const { mutate: deleteCharacter } = useDeleteCharacter();
+  const { toggleCharacterActive } = useToggleCharacterActive();
+  const isActive = isCharacterActive(character);
 
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant={"destructive"} size="icon" title="Delete character">
-          <FaUserMinus />
-        </Button>
-      </AlertDialogTrigger>
-
+    <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
       <AlertDialogContent className="sm:max-w-[425px]">
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {characterName}</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete the character {characterName}? Once
             deleted, a character cannot be restored!
+            {isActive &&
+              " To keep their threads, you can archive them instead."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
+
+          {isActive && (
+            <AlertDialogAction
+              type="button"
+              onClick={() =>
+                toggleCharacterActive({ characterId, isActive: false })
+              }
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "text-foreground"
+              )}
+            >
+              Archive instead
+            </AlertDialogAction>
+          )}
 
           <AlertDialogAction
             type="button"

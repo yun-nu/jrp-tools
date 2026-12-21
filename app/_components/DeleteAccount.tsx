@@ -1,9 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { toast } from "../_hooks/useToast";
 
-import { deleteAccountAction } from "../account/settings/actions";
 import {
   AlertDialog,
   AlertDialogAction,

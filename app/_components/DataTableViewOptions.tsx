@@ -4,18 +4,26 @@ import { RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useEffect } from "react";
 import useLocalStorage from "../_hooks/useLocalStorage";
 import { ExistingThread } from "../_schemas/Thread";
-import { TooltipWrapperButton } from "./TooltipWrappers";
 import { Button } from "./ui/Button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/DropdownMenu";
 
-type DataTableViewOptionsProps<CustomColumnMeta> = {
+type DataTableViewOptionsProps = {
   table: Table<ExistingThread>;
+  // Your own pages and public pages show different columns, so each keeps
+  // its own choices (one list used to be shared, which could hide columns
+  // on your own page after hiding some on a public one)
+  storageKey: string;
 };
+
+// The old shared list of visible columns, from before the split
+const LEGACY_STORAGE_KEY = "selectedColumns";
 
 type CustomColumnMeta = {
   name?: string;
@@ -32,21 +40,29 @@ declare module "@tanstack/table-core" {
 
 export default function DataTableViewOptions({
   table,
-}: DataTableViewOptionsProps<CustomColumnMeta>) {
+  storageKey,
+}: DataTableViewOptionsProps) {
   const tableColumns = table
     .getAllColumns()
     .filter((column) => column.columnDef.meta?.showColumn);
-  const [visibleColumns, setVisibleColumns] = useLocalStorage(
-    "selectedColumns",
-    tableColumns.filter((col) => col.getIsVisible()).map((col) => col.id)
+
+  // Saves the columns you hid, not the ones you kept: a column missing from
+  // the list (e.g. one this page didn't have before) stays visible
+  const [hiddenColumns, setHiddenColumns] = useLocalStorage<string[]>(
+    storageKey,
+    []
   );
 
   useEffect(() => {
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  }, []);
+
+  useEffect(() => {
     tableColumns.forEach((column) => {
-      column.toggleVisibility(visibleColumns.includes(column.id));
+      column.toggleVisibility(!hiddenColumns.includes(column.id));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleColumns]);
+  }, [hiddenColumns]);
 
   return (
     <div className="flex gap-2 sm:gap-4 items-center">
@@ -63,27 +79,27 @@ export default function DataTableViewOptions({
               <DropdownMenuCheckboxItem
                 key={column.id}
                 className="capitalize"
-                checked={visibleColumns.includes(column.id)}
-                onCheckedChange={(checked) => {
-                  checked
-                    ? setVisibleColumns([...visibleColumns, column.id])
-                    : setVisibleColumns(
-                        visibleColumns.filter((id) => id !== column.id)
-                      );
-                }}
+                checked={!hiddenColumns.includes(column.id)}
+                onCheckedChange={(checked) =>
+                  setHiddenColumns(
+                    checked
+                      ? hiddenColumns.filter((id) => id !== column.id)
+                      : [...hiddenColumns, column.id]
+                  )
+                }
               >
                 {column.columnDef.meta?.name ?? column.id}
               </DropdownMenuCheckboxItem>
             );
           })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => setHiddenColumns([])}
+          >
+            <RotateCcw /> Show all columns
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <TooltipWrapperButton
-        icon={RotateCcw}
-        onClick={() => setVisibleColumns(tableColumns.map((col) => col.id))}
-        text={"Reset column visibility"}
-      />
     </div>
   );
 }

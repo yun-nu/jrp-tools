@@ -1,7 +1,7 @@
 "use client";
 
 import { Dispatch, SetStateAction, useState } from "react";
-import { FaUserPlus } from "react-icons/fa6";
+import { Plus } from "lucide-react";
 import { ExistingCharacter } from "../_schemas/Character";
 import { Thread } from "../_schemas/Thread";
 import { DesktopDialog, MobileDrawer } from "./ResponsiveDialog";
@@ -29,6 +29,7 @@ interface AddThreadDialogProps extends ThreadDialogBaseProps {
   mode: "add";
   characterId: ExistingCharacter["id"];
   thread?: never;
+  triggerClassName?: string;
 }
 
 interface EditThreadDialogProps extends ThreadDialogBaseProps {
@@ -58,18 +59,22 @@ export default function ThreadDialog(props: ThreadDialogProps) {
 
   const dialogContent = {
     add: {
-      title: "Add new thread",
+      title: "New thread",
       trigger: (
-        <Button className="w-full sm:w-[400px]">
-          <FaUserPlus />
-          Add new thread
+        <Button
+          className={
+            ("triggerClassName" in props && props.triggerClassName) ||
+            "w-full sm:w-[400px]"
+          }
+        >
+          <Plus />
+          New thread
         </Button>
       ),
     },
 
     edit: {
       title: "Edit thread",
-      description: "Edit thread information",
     },
   };
 
@@ -84,9 +89,7 @@ export default function ThreadDialog(props: ThreadDialogProps) {
       onOpenChange={setIsOpen}
       trigger={"trigger" in currentContent ? currentContent.trigger : undefined}
       title={currentContent.title}
-      description={
-        "description" in currentContent ? currentContent.description : undefined
-      }
+      size="form"
     >
       <ThreadForm
         setOpen={setIsOpen}

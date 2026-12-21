@@ -3,6 +3,9 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingIncludes: {
+    "/**": ["./content/updates/**"],
+  },
 };
 
 export default nextConfig;

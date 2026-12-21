@@ -96,7 +96,13 @@ export async function verifyOTPLogin(inputData: SignInOTP) {
     type: "email",
   });
 
-  if (error?.status === 403) return { error: "Expired or invalid code." };
+  // Anything but a signed-in user is a failure, not just a wrong code
+  if (error?.status === 403)
+    return { error: "That code is wrong or has expired." };
+  if (error?.status === 429)
+    return { error: "Too many attempts. Wait a minute, then resend the code." };
+  if (error || !data.user)
+    return { error: "Couldn't sign you in. Please try again." };
 
   return { success: "Logged in successfully", user: data.user };
 }

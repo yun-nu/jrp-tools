@@ -13,7 +13,6 @@ import { useState } from "react";
 import { useCharacter } from "../_providers/CharacterProvider";
 import ThreadDialog from "./ThreadDialog";
 import ThreadMenuOptions from "./ThreadMenuOptions";
-import { Separator } from "./ui/Separator";
 
 type ThreadTabsProps = {
   threads: ExistingThread[];
@@ -25,7 +24,9 @@ const STATUS_LABELS = [
   { value: "finished", label: "Finished" },
   { value: "dropped", label: "Dropped" },
   { value: "ooc", label: "OOC" },
-];
+] as const;
+
+type ThreadStatusTab = (typeof STATUS_LABELS)[number]["value"];
 
 export default function ThreadTabs({
   threads,
@@ -37,7 +38,7 @@ export default function ThreadTabs({
     acLength,
   } = useCharacter();
 
-  const [activeTab, setActiveTab] = useState("ongoing");
+  const [activeTab, setActiveTab] = useState<ThreadStatusTab>("ongoing");
 
   const threadsByStatus = {
     ongoing: threads.filter((thread) => thread.status === "ongoing"),
@@ -46,7 +47,7 @@ export default function ThreadTabs({
     ooc: threads.filter((thread) => thread.status === "ooc"),
   };
 
-  const columnsForTab = (tab: string) => {
+  const columnsForTab = (tab: ThreadStatusTab) => {
     const columns = threadsCols(showTableActions);
     if (tab === "ooc") {
       return columns.filter(
@@ -62,48 +63,67 @@ export default function ThreadTabs({
     return columns;
   };
 
+  const canEdit = showTableActions && Boolean(characterId);
+
   return (
-    <div className="mt-8 flex flex-col items-center justify-center 2xl:max-w-[85%] gap-y-8 w-full">
-      {showTableActions && characterId && (
-        <div className="flex w-full xs:flex-row sm:w-fit items-center gap-4">
-          <ThreadDialog characterId={characterId} mode="add" />
-          <ThreadMenuOptions
-            characterDisplayName={characterDisplayName}
-            ongoingThreads={threadsByStatus.ongoing}
-            finishedThreads={threadsByStatus.finished}
-            droppedThreads={threadsByStatus.dropped}
-            oocThreads={threadsByStatus.ooc}
+    // Room for the fixed New thread bar on phones
+    <div className={`flex flex-col w-full ${canEdit ? "pb-24 md:pb-0" : ""}`}>
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as ThreadStatusTab)}
+        className="w-full"
+      >
+        {/* One table for every tab: its content always matches the active tab,
+            so search, sorting and filters carry over when switching */}
+        <TabsContent value={activeTab} className="mt-0">
+          <DataTable
+            columns={columnsForTab(activeTab)}
+            data={threadsByStatus[activeTab]}
+            showActions={showTableActions}
+            acLength={acLength}
+            activeTab={activeTab}
+            toolbarStart={
+              <TabsList className="flex justify-start w-full md:w-fit overflow-x-auto overflow-y-hidden">
+                {STATUS_LABELS.map(({ value, label }) => (
+                  <TabsTrigger key={value} value={value}>
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            }
+            toolbarEnd={
+              canEdit && (
+                <>
+                  <ThreadMenuOptions
+                    characterDisplayName={characterDisplayName}
+                    ongoingThreads={threadsByStatus.ongoing}
+                    finishedThreads={threadsByStatus.finished}
+                    droppedThreads={threadsByStatus.dropped}
+                    oocThreads={threadsByStatus.ooc}
+                  />
+                  <div className="hidden md:block">
+                    <ThreadDialog
+                      characterId={characterId}
+                      mode="add"
+                      triggerClassName="font-semibold"
+                    />
+                  </div>
+                </>
+              )
+            }
+          />
+        </TabsContent>
+      </Tabs>
+
+      {canEdit && (
+        <div className="fixed inset-x-0 bottom-0 z-20 p-4 border-t bg-background md:hidden">
+          <ThreadDialog
+            characterId={characterId}
+            mode="add"
+            triggerClassName="w-full h-12 font-semibold"
           />
         </div>
       )}
-
-      <Separator />
-
-      <Tabs
-        defaultValue="ongoing"
-        className="w-full"
-        onValueChange={setActiveTab}
-      >
-        <TabsList className="grid md:max-w-[70%] m-auto grid-cols-2 grid-rows-2 xs:grid-cols-4 xs:grid-rows-1 h-fit xs:h-10">
-          {STATUS_LABELS.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value}>
-              <h2>{label}</h2>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        {STATUS_LABELS.map(({ value }) => (
-          <TabsContent value={value} key={value}>
-            <DataTable
-              columns={columnsForTab(value)}
-              data={threadsByStatus[value as keyof typeof threadsByStatus]}
-              showActions={showTableActions}
-              acLength={acLength}
-              activeTab={activeTab}
-            />
-          </TabsContent>
-        ))}
-      </Tabs>
     </div>
   );
 }

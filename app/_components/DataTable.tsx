@@ -12,14 +12,15 @@ import {
   useReactTable,
   VisibilityState,
 } from "@tanstack/react-table";
-import { CircleX } from "lucide-react";
-import { useState } from "react";
+import { Search, X } from "lucide-react";
+import { ReactNode, useMemo, useState } from "react";
+import { useAcThreadFinder } from "../_hooks/threads/useAcThreadFinder";
 import useLocalStorage from "../_hooks/useLocalStorage";
 import { ExistingCharacter } from "../_schemas/Character";
 import { ExistingThread } from "../_schemas/Thread";
 import DataTableActivityOptions from "./DataTableActivityOptions";
 import DataTableViewOptions from "./DataTableViewOptions";
-import { TooltipWrapperButton } from "./TooltipWrappers";
+import ThreadCard from "./ThreadCard";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import {
@@ -39,6 +40,9 @@ interface DataTableProps<TData, TValue> {
   minThreadsAc?: ExistingCharacter["minThreadsAc"];
   maxThreadsAc?: ExistingCharacter["maxThreadsAc"];
   activeTab: string;
+  // Toolbar slots: the status tabs go first, page actions (Export, New thread) last
+  toolbarStart?: ReactNode;
+  toolbarEnd?: ReactNode;
 }
 
 export default function DataTable({
@@ -47,6 +51,8 @@ export default function DataTable({
   showActions = false,
   acLength,
   activeTab,
+  toolbarStart,
+  toolbarEnd,
 }: DataTableProps<ExistingThread, any>) {
   const [sorting, setSorting] = useState<SortingState>([
     {
@@ -63,15 +69,26 @@ export default function DataTable({
   });
   const [globalFilter, setGlobalFilter] = useState("");
 
+  const tracksComments = activeTab !== "ooc";
+
+  // The AC finder: while it's on, the table shows only the threads it found,
+  // searched from every thread on the tab (search and filters still apply)
   const [highlightAcLength, setHighlightAcLength] = useLocalStorage(
     "highlightAcLength",
     false
   );
-
-  const [highlightIndices, setHighlightIndices] = useState<number[]>([]);
+  const isFindingAc = Boolean(
+    showActions && acLength && highlightAcLength && tracksComments
+  );
+  const acFinder = useAcThreadFinder(data, isFindingAc);
+  const tableData = useMemo(() => {
+    if (!isFindingAc) return data;
+    const foundIds = new Set(acFinder.foundThreads.map(({ id }) => id));
+    return data.filter(({ id }) => foundIds.has(id));
+  }, [data, isFindingAc, acFinder.foundThreads]);
 
   const table = useReactTable({
-    data,
+    data: tableData,
     columns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -106,25 +123,73 @@ export default function DataTable({
     },
   });
 
+  const rows = table.getRowModel().rows;
+  const emptyMessage = isFindingAc
+    ? "No threads match this AC search."
+    : "No threads found.";
+  const filteredRows = table.getFilteredRowModel().rows;
+  const filteredCount = filteredRows.length;
+  const commentsThisMonth = filteredRows.reduce(
+    (sum, row) => sum + (row.original.commentCount ?? 0),
+    0
+  );
+
   return (
-    <>
-      <div className="flex items-end sm:items-center justify-between gap-4 py-6 flex-col-reverse sm:flex-row">
-        <div className="flex items-center gap-2 sm:gap-4 w-full">
-          <Input
-            className="text-sm w-full sm:max-w-[300px]"
-            placeholder="Search..."
-            value={globalFilter ?? ""}
-            onChange={(e) => setGlobalFilter(e.target.value)}
-          />
-          <TooltipWrapperButton
-            icon={CircleX}
-            onClick={() => setGlobalFilter("")}
-            text={"Clear search"}
-          />
+    <div className="flex flex-col gap-4">
+      {/* One toolbar: tabs, then search, columns and page actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        {toolbarStart}
+
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+          <div className="relative flex-1 min-w-[200px] sm:flex-none sm:w-[240px]">
+            <Search
+              aria-hidden="true"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+            />
+            <Input
+              className="text-sm pl-8 pr-9"
+              placeholder="Search threads"
+              aria-label="Search threads"
+              value={globalFilter ?? ""}
+              onChange={(e) => setGlobalFilter(e.target.value)}
+            />
+            {globalFilter && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded text-muted-foreground hover:text-foreground"
+                onClick={() => setGlobalFilter("")}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Columns only apply to the table, which phones don't show */}
+          <div className="hidden md:block">
+            <DataTableViewOptions
+              table={table}
+              storageKey={
+                showActions ? "hiddenColumns" : "hiddenColumnsPublic"
+              }
+            />
+          </div>
+
+          {toolbarEnd}
         </div>
-        <DataTableViewOptions table={table} />
       </div>
-      <div className="rounded-md border overflow-x-auto">
+
+      {showActions && tracksComments && (
+        <DataTableActivityOptions
+          table={table}
+          isFindingAc={isFindingAc}
+          setIsFindingAc={setHighlightAcLength}
+          acFinder={acFinder}
+        />
+      )}
+
+      {/* Desktop: table */}
+      <div className="hidden md:block rounded-md border overflow-x-auto">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -133,7 +198,7 @@ export default function DataTable({
                   return (
                     <TableHead
                       key={header.id}
-                      className="bg-muted px-2 sm:px-8 text-center"
+                      className="h-auto px-3.5 py-3 bg-muted/50 text-left text-[13px] font-medium"
                     >
                       {header.isPlaceholder
                         ? null
@@ -148,24 +213,16 @@ export default function DataTable({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row, i) => (
+            {rows.length ? (
+              rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
-                  className={
-                    showActions &&
-                    acLength &&
-                    highlightAcLength &&
-                    highlightIndices?.includes(i)
-                      ? "bg-green-700/30"
-                      : ""
-                  }
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      className="px-2 sm:px-8 text-center [&:has([role=checkbox])]:pr-4"
+                      className="px-3.5 py-3 text-left align-top [&:has([role=checkbox])]:pr-3.5"
                     >
                       {flexRender(
                         cell.column.columnDef.cell,
@@ -181,31 +238,48 @@ export default function DataTable({
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No threads found.
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center sm:items-start justify-between gap-6 py-6 flex-col-reverse sm:flex-row">
-        {showActions && activeTab !== "ooc" && (
-          <DataTableActivityOptions
-            table={table}
-            acLength={acLength}
-            highlightAcLength={highlightAcLength}
-            setHighlightAcLength={setHighlightAcLength}
-            setHighlightIndices={setHighlightIndices}
-          />
-        )}
 
-        <div className="flex items-center justify-end space-x-2 w-full">
+      {/* Phones: one card per thread */}
+      {rows.length ? (
+        <ul className="flex flex-col gap-3 md:hidden">
+          {rows.map((row) => (
+            <ThreadCard
+              key={row.id}
+              row={row}
+              showActions={showActions}
+              tracksComments={tracksComments}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="py-8 text-center text-muted-foreground md:hidden">
+          {emptyMessage}
+        </p>
+      )}
+
+      <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+        <span>
+          {filteredCount} thread{filteredCount === 1 ? "" : "s"}
+          {showActions &&
+            tracksComments &&
+            ` · ${commentsThisMonth} comment${
+              commentsThisMonth === 1 ? "" : "s"
+            } this month`}
+        </span>
+
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
-            className="w-full sm:w-fit"
           >
             Previous
           </Button>
@@ -214,12 +288,11 @@ export default function DataTable({
             size="sm"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
-            className="w-full sm:w-fit"
           >
             Next
           </Button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

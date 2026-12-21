@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <section className="flex items-center h-full">
+    <section className="flex w-full justify-center self-center my-auto">
       <SignInForm />
     </section>
   );

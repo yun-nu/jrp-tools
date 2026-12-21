@@ -1,54 +1,48 @@
 "use client";
 
 import { ColumnDef, Row } from "@tanstack/react-table";
-import { format, startOfDay } from "date-fns";
-import { ArrowUpDown, LinkIcon } from "lucide-react";
+import { startOfDay } from "date-fns";
+import { ArrowUpDown } from "lucide-react";
 import { ExistingThread } from "../_schemas/Thread";
+import { formatThreadDate } from "../_utils/util-functions";
 import CheckboxUsedForAc from "./CheckboxUsedForAc";
 import CommentCountActions from "./CommentCountActions";
 import DataTableRowActions from "./DataTableRowActions";
+import EditableCell from "./EditableCell";
 import StyledLink from "./StyledLink";
 import { Button } from "./ui/Button";
 
 function minNumberFilter(
   row: Row<ExistingThread>,
   columnId: string,
-  filterValue: number
+  filterValue: number,
 ) {
   const value = Number(row.getValue(columnId));
   return value >= filterValue;
 }
 
 export const threadsCols = (
-  showActions: boolean
+  showActions: boolean,
 ): ColumnDef<ExistingThread>[] => [
   {
     meta: {
       showColumn: true,
     },
     accessorKey: "date",
-    cell: ({ row }) => {
-      const date = row.getValue("date");
-      const isCurrentYear =
-        (date as string).slice(0, 4) === String(new Date().getFullYear());
-
-      const formattedDate = isCurrentYear
-        ? format(new Date(date as string), "MMM dd")
-        : format(new Date(date as string), "MMM dd yyyy");
-
-      return (
-        <div className="text-muted-foreground lg:min-w-24">{formattedDate}</div>
-      );
-    },
+    cell: ({ row }) => (
+      <div className="text-muted-foreground whitespace-nowrap">
+        {formatThreadDate(row.getValue("date"))}
+      </div>
+    ),
     header: ({ column }) => {
       return (
         <Button
           variant="ghost"
           onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="flex items-center gap-2 p-0 mx-auto"
+          className="h-auto flex items-center gap-1.5 p-0 text-[13px] font-medium"
         >
           Date
-          <ArrowUpDown className="h-4 w-4" />
+          <ArrowUpDown className="h-3.5 w-3.5" />
         </Button>
       );
     },
@@ -89,9 +83,14 @@ export const threadsCols = (
     header: "Blurb",
     cell: ({ row }) => {
       return (
-        <div className="whitespace-pre-wrap break-words text-sm text-left">
+        <EditableCell
+          row={row}
+          field="blurb"
+          isEditable={showActions}
+          className="whitespace-pre-wrap break-words text-sm text-left"
+        >
           {row.getValue("blurb")}
-        </div>
+        </EditableCell>
       );
     },
   },
@@ -103,7 +102,11 @@ export const threadsCols = (
     accessorKey: "threadPartner",
     header: "Characters",
     cell: ({ row }) => {
-      return <div>{row.getValue("threadPartner")}</div>;
+      return (
+        <EditableCell row={row} field="threadPartner" isEditable={showActions}>
+          {row.getValue("threadPartner")}
+        </EditableCell>
+      );
     },
   },
   {
@@ -112,13 +115,9 @@ export const threadsCols = (
       showColumn: showActions,
     },
     accessorKey: "commentCount",
-    header: () => <span className="whitespace-nowrap"># Comments</span>,
+    header: "Comments",
     cell: ({ row }) => {
-      return (
-        <div className="text-center">
-          <CommentCountActions row={row} />
-        </div>
-      );
+      return <CommentCountActions row={row} />;
     },
     filterFn: minNumberFilter,
   },
@@ -128,7 +127,7 @@ export const threadsCols = (
       showColumn: showActions,
     },
     accessorKey: "usedForAc",
-    header: () => <span className="whitespace-nowrap">Used for AC</span>,
+    header: "AC",
     cell: ({ row }) => {
       return <CheckboxUsedForAc row={row} />;
     },
@@ -145,8 +144,8 @@ export const threadsCols = (
       return (
         <div>
           {thread.url && (
-            <StyledLink type="new-window" href={thread.url ? thread.url : "#"}>
-              <LinkIcon className="h-5 w-5" />
+            <StyledLink type="new-window" href={thread.url}>
+              Open<span className="sr-only"> thread (opens in a new tab)</span>
             </StyledLink>
           )}
         </div>
@@ -154,8 +153,10 @@ export const threadsCols = (
     },
   },
   {
+    // Never in the Columns menu: hiding it would hide Edit and Delete.
+    // DataTable shows it on your own pages only
     meta: {
-      showColumn: showActions,
+      showColumn: false,
     },
     id: "actions",
     cell: ({ row }) => {

@@ -128,7 +128,11 @@ export const existingCharacterSchema = newCharacterSchema.extend({
 });
 
 export type NewCharacter = z.infer<typeof newCharacterSchema>;
-export type ExistingCharacter = z.infer<typeof existingCharacterSchema>;
+// sortOrder is set by reorder_characters only, never by the character form,
+// so it stays out of the form schemas (zod strips it from edits)
+export type ExistingCharacter = z.infer<typeof existingCharacterSchema> & {
+  sortOrder?: number | null;
+};
 export type Character = NewCharacter | ExistingCharacter;
 
 export function isExistingCharacter(

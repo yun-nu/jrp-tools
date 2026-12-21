@@ -8,8 +8,10 @@ import { Checkbox } from "./ui/Checkbox";
 
 export default function CheckboxUsedForAc({
   row,
+  id,
 }: {
   row: Row<ExistingThread>;
+  id?: string;
 }) {
   const [checked, setChecked] = useState(row.getValue("usedForAc") as boolean);
   const { toggleUsedForAc } = useToggleUsedForAc();
@@ -21,6 +23,8 @@ export default function CheckboxUsedForAc({
 
   return (
     <Checkbox
+      id={id}
+      aria-label={id ? undefined : "Used for AC"}
       className="sm:h-5 sm:w-5"
       checked={checked}
       onCheckedChange={handleCheckedChange}

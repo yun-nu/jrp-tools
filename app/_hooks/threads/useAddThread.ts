@@ -8,10 +8,11 @@ export function useAddThread(setOpen: (open: boolean) => void) {
   const queryClient = useQueryClient();
 
   const { mutate: addThread, isPending: isAdding } = useMutation({
-    mutationFn: ({ threadData }: { threadData: NewThread }) =>
+    // keepOpen: "Add & start another" leaves the dialog open for the next thread
+    mutationFn: ({ threadData }: { threadData: NewThread; keepOpen?: boolean }) =>
       apiAddthread(threadData),
 
-    onSuccess: (result) => {
+    onSuccess: (result, { keepOpen }) => {
       if (RequestSuccess(result)) {
         toast({
           description: result.success,
@@ -22,7 +23,7 @@ export function useAddThread(setOpen: (open: boolean) => void) {
           queryKey: ["threads"],
         });
       }
-      setOpen(false);
+      if (!keepOpen) setOpen(false);
     },
 
     onError: (err) => {

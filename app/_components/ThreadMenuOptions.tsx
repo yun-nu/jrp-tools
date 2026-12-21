@@ -1,4 +1,10 @@
-import { Book, BookCheck, Droplet, PersonStanding } from "lucide-react";
+import {
+  Book,
+  BookCheck,
+  Download,
+  Droplet,
+  PersonStanding,
+} from "lucide-react";
 import { ExistingCharacter } from "../_schemas/Character";
 import { ExistingThread } from "../_schemas/Thread";
 import { exportThreadsToTxt } from "../_utils/export";
@@ -55,9 +61,12 @@ export default function ThreadMenuOptions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline">Export</Button>
+        <Button variant="outline">
+          <Download />
+          Export
+        </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="end">
         {actions.map(({ label, icon, onClick }) => (
           <DropdownMenuItem key={label} onClick={onClick}>
             <button className="flex gap-2">

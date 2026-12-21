@@ -9,7 +9,7 @@ import { RequestResult } from "../_utils/return";
 import { createClient } from "./supabase-client";
 
 export async function getCharacters(
-  userId: User["id"]
+  userId: User["id"],
 ): Promise<ExistingCharacter[] | Error> {
   const supabase = createClient();
 
@@ -24,7 +24,7 @@ export async function getCharacters(
 }
 
 export async function addCharacter(
-  characterData: Omit<NewCharacter, "userId">
+  characterData: Omit<NewCharacter, "userId">,
 ): Promise<RequestResult> {
   const supabase = createClient();
 
@@ -62,7 +62,7 @@ export async function addCharacter(
 }
 
 export async function editCharacter(
-  characterData: ExistingCharacter
+  characterData: ExistingCharacter,
 ): Promise<RequestResult> {
   const parsed = existingCharacterSchema.safeParse(characterData);
 
@@ -90,6 +90,31 @@ export async function editCharacter(
   };
 }
 
+export async function setCharacterActive(
+  characterId: ExistingCharacter["id"],
+  isActive: ExistingCharacter["isActive"],
+): Promise<RequestResult> {
+  const supabase = createClient();
+
+  const { error } = await supabase
+    .from("characters")
+    .update({ isActive })
+    .eq("id", characterId);
+
+  if (error)
+    throw new Error(
+      isActive
+        ? "Could not restore character."
+        : "Could not archive character.",
+    );
+
+  return {
+    success: isActive
+      ? "Character restored to active."
+      : "Character moved to inactive.",
+  };
+}
+
 export async function deleteCharacter(characterId: ExistingCharacter["id"]) {
   const supabase = createClient();
 
@@ -103,4 +128,19 @@ export async function deleteCharacter(characterId: ExistingCharacter["id"]) {
   return {
     success: "Character deleted successfully.",
   };
+}
+
+// (supabase/migrations/20261220_character_sort_order.sql)
+export async function reorderCharacters(
+  ids: ExistingCharacter["id"][],
+): Promise<number> {
+  const supabase = createClient();
+
+  const { data: updated, error } = await supabase.rpc("reorder_characters", {
+    ids,
+  });
+
+  if (error) throw new Error("Could not save the character order.");
+
+  return updated ?? 0;
 }

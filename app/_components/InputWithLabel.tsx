@@ -17,7 +17,8 @@ type Props = {
   nameInSchema: string;
   description?: string;
   placeholder?: string;
-  type?: "text" | "number";
+  type?: "text" | "number" | "email";
+  autoComplete?: string;
   className?: string;
   disabled?: boolean;
 };
@@ -28,6 +29,7 @@ export function InputWithLabel({
   description,
   placeholder,
   type = "text",
+  autoComplete,
   className,
   disabled,
 }: Props) {
@@ -62,6 +64,7 @@ export function InputWithLabel({
                   value={field.value ?? ""}
                   onChange={(e) => field.onChange(e.target.value)}
                   type={type}
+                  autoComplete={autoComplete}
                   disabled={disabled}
                 />
               </FormControl>
